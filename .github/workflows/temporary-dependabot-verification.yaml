@@ -1,0 +1,71 @@
+name: Temporary dependency automation verification
+on:
+  pull_request_target:
+    types: [opened]
+    branches: [test/dependabot-validation-base-20261215]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Dependabot commit
+        id: commits
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          commits=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100")
+          # GitHub-signed Dependabot commits use the web-flow committer.
+          if printf '%s' "$commits" | jq -e --arg head "$HEAD_SHA" '
+            add | length == 1 and .[0].sha == $head and
+            all(.[]; .author.id == 49699333 and .author.login == "dependabot[bot]" and
+              .committer.id == 19864447 and .committer.login == "web-flow" and
+              .commit.committer.email == "noreply@github.com" and
+              .commit.verification.verified == true and .commit.verification.reason == "valid")
+          ' > /dev/null; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reject human commit
+        env:
+          VERIFIED: ${{ steps.commits.outputs.verified }}
+        run: test -z "$VERIFIED"
+      - name: Check eligibility cases
+        run: |
+          check_case() {
+            export DEPENDENCIES="$1"
+            export GITHUB_OUTPUT="$(mktemp)"
+            if printf '%s' "$DEPENDENCIES" | jq -e '
+              type == "array" and length > 0 and
+              all(.[]; .updateType == "version-update:semver-patch" or
+                .updateType == "version-update:semver-minor")
+            ' > /dev/null; then
+              echo "eligible=true" >> "$GITHUB_OUTPUT"
+            fi
+            if [ "$2" = yes ]; then grep -qx 'eligible=true' "$GITHUB_OUTPUT"; else test ! -s "$GITHUB_OUTPUT"; fi
+            rm "$GITHUB_OUTPUT"
+          }
+          check_case '[{"updateType":"version-update:semver-patch"}]' yes
+          check_case '[{"updateType":"version-update:semver-minor"}]' yes
+          check_case '[{"updateType":"version-update:semver-patch"},{"updateType":"version-update:semver-minor"}]' yes
+          check_case '[{"updateType":"version-update:semver-major"}]' no
+          check_case '[{"updateType":"version-update:semver-minor"},{"updateType":"version-update:semver-major"}]' no
+          check_case '[{"updateType":"version-update:semver-patch"},{}]' no
+          check_case '[]' no
+          check_case '{}' no
+          echo 'Eligibility cases passed'
+      - name: Test missing App credentials
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Confirm credential failure
+        env:
+          RESULT: ${{ steps.app-token.outcome }}
+        run: test "$RESULT" = failure
