@@ -1,7 +1,7 @@
 name: Temporary dependency automation verification
 on:
-  pull_request_target:
-    types: [opened]
+  pull_request:
+    types: [opened, synchronize]
     branches: [test/dependabot-validation-base-20261215]
 permissions:
   contents: read
