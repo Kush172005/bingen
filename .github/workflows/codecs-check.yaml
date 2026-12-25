@@ -6,7 +6,8 @@ on:
       - main
   pull_request:
     branches:
-      - main
+      - check-go-h9suk9e
+    types: [opened, reopened]
   merge_group:
     types: [checks_requested]
 
@@ -66,3 +67,27 @@ jobs:
             echo "::error title=Tracked files drifted::Running the generator tests modified files other than *_codecs.go. This is unexpected; please investigate the generator or templates."
             exit 1
           fi
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "stable"
+
+      - name: Go mod cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+
+      - name: Test with coverage
+        run: go test ./... -coverprofile=coverage.out
+
+      - name: Build all packages
+        run: go build ./...
