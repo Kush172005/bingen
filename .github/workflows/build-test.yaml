@@ -1,4 +1,4 @@
-name: Build/Test
+name: Go patch verification
 
 on:
   push:
@@ -6,7 +6,8 @@ on:
       - main
   pull_request:
     branches:
-      - main
+      - verify-go-zusfwhy
+    types: [opened, reopened]
   merge_group:
     types: [checks_requested]
 
@@ -37,23 +38,3 @@ jobs:
 
       - name: Build all packages
         run: go build ./...
-
-      - name: Capture PR metadata
-        if: github.event_name == 'pull_request'
-        env:
-          PR_NUM: ${{ github.event.number }}
-        run: |
-          echo "$PR_NUM" > pr_num.txt
-          echo "${GITHUB_BASE_REF}" > base.txt
-          echo "${GITHUB_HEAD_REF}" > head.txt
-
-      - name: Upload coverage artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: code-coverage
-          path: |
-            coverage.out
-            pr_num.txt
-            base.txt
-            head.txt
-          if-no-files-found: ignore

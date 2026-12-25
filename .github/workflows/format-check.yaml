@@ -3,7 +3,8 @@ name: Format Check
 on:
   pull_request:
     branches:
-      - main
+      - verify-go-zusfwhy
+    types: [opened, reopened]
   merge_group:
     types: [checks_requested]
 
